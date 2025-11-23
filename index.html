@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Atrapa las Estrellas</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:Inter, system-ui, Arial, sans-serif}
+    body{background:linear-gradient(180deg,#0f172a,#020617);color:#e6eef8;display:flex;align-items:center;justify-content:center;min-height:100vh}
+    .container{width:520px;max-width:95%;text-align:center}
+    h1{font-size:1.6rem;margin-bottom:8px}
+    .info{display:flex;gap:12px;align-items:center;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+    .info div{background:rgba(255,255,255,0.04);padding:8px 12px;border-radius:8px}
+    button{background:#06b6d4;border:none;padding:8px 12px;border-radius:8px;color:#012;cursor:pointer;font-weight:600}
+    button:hover{opacity:0.9}
+    canvas{display:block;margin:12px auto;background:#071029;border-radius:10px;box-shadow:0 8px 30px rgba(2,6,23,0.7)}
+    .instructions{font-size:0.9rem;color:#9fb4d6;margin-top:8px}
+    footer{margin-top:12px;color:#7f9bb3;font-size:0.8rem}
+    @keyframes glow{0%{box-shadow:0 0 6px rgba(6,182,212,0.2)}50%{box-shadow:0 0 18px rgba(6,182,212,0.35)}100%{box-shadow:0 0 6px rgba(6,182,212,0.2)}}
+    button{animation:glow 3s ease-in-out infinite}
+    @media (max-width:520px){canvas{width:100%;height:auto}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Atrapa las Estrellas</h1>
+    <div class="info">
+      <div>Puntos: <span id="score">0</span></div>
+      <div>Vidas: <span id="lives">3</span></div>
+      <button id="startBtn">Iniciar juego</button>
+      <button id="restartBtn" style="display:none">Reiniciar</button>
+    </div>
+
+    <canvas id="game" width="480" height="640" aria-label="Área de juego"></canvas>
+
+    <p class="instructions">Mueve el cesto con ← → o con el ratón/táctil. Atrapa estrellas para sumar puntos, evita bombas. Presiona Espacio para iniciar también.</p>
+
+    <footer>Creado con ❤️ — Juego simple en un solo archivo</footer>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+
+    let w = canvas.width, h = canvas.height;
+    let player, items, keys, score, lives, running, spawnTimer, level;
+
+    function reset(){
+      player = {x: w/2 - 40, y: h - 80, width: 80, height: 40, speed: 6};
+      items = [];
+      keys = {};
+      score = 0;
+      lives = 3;
+      running = false;
+      spawnTimer = 0;
+      level = 1;
+      scoreEl.textContent = score;
+      livesEl.textContent = lives;
+      lastTime = 0;
+    }
+
+    function startGame(){
+      reset();
+      running = true;
+      startBtn.style.display = 'none';
+      restartBtn.style.display = 'none';
+      requestAnimationFrame(loop);
+    }
+
+    function endGame(){
+      running = false;
+      restartBtn.style.display = 'inline-block';
+      startBtn.style.display = 'inline-block';
+      // mostrar mensaje breve
+      setTimeout(()=>{ alert('Juego terminado. Puntos: ' + score); }, 100);
+    }
+
+    window.addEventListener('keydown', e=>keys[e.key]=true);
+    window.addEventListener('keyup', e=>keys[e.key]=false);
+
+    canvas.addEventListener('mousemove', e=>{
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      player.x = Math.max(0, Math.min(w - player.width, x - player.width/2));
+    });
+    canvas.addEventListener('touchmove', e=>{
+      const rect = canvas.getBoundingClientRect();
+      const x = e.touches[0].clientX - rect.left;
+      player.x = Math.max(0, Math.min(w - player.width, x - player.width/2));
+      e.preventDefault();
+    },{passive:false});
+
+    function spawnItem(){
+      const isBomb = Math.random() < Math.min(0.12 + level*0.02, 0.35);
+      const size = isBomb ? 30 : 26;
+      const x = Math.random()*(w - size);
+      const speed = 1.2 + Math.random()*1.6 + level*0.3;
+      items.push({x, y:-size, size, speed, type: isBomb? 'bomb':'star'});
+    }
+
+    function update(dt){
+      if(keys['ArrowLeft'] || keys['a']) player.x -= player.speed;
+      if(keys['ArrowRight'] || keys['d']) player.x += player.speed;
+      player.x = Math.max(0, Math.min(w - player.width, player.x));
+
+      spawnTimer += dt;
+      const spawnInterval = Math.max(700 - level*40, 300);
+      if(spawnTimer > spawnInterval){ spawnItem(); spawnTimer = 0; }
+
+      for(let i=items.length-1;i>=0;i--){
+        const it = items[i];
+        it.y += it.speed;
+        if(it.y + it.size > player.y && it.y < player.y + player.height && it.x + it.size > player.x && it.x < player.x + player.width){
+          if(it.type === 'star'){ score += 10; }
+          else { lives -= 1; }
+          items.splice(i,1);
+          scoreEl.textContent = score;
+          livesEl.textContent = lives;
+          if(lives <= 0){ endGame(); return; }
+        } else if(it.y > h + 50){
+          if(it.type === 'star'){
+            lives -= 1; livesEl.textContent = lives; if(lives<=0){ endGame(); return; }
+          }
+          items.splice(i,1);
+        }
+      }
+
+      level = Math.floor(score / 200) + 1;
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,w,h);
+
+      // fondo sutil
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      for(let i=0;i<60;i++){
+        const x = (i*37) % w;
+        const y = (i*19) % h;
+        ctx.fillRect(x,y,2,2);
+      }
+
+      // cesto
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(player.x, player.y, player.width, player.height);
+      ctx.fillStyle = '#be123c';
+      ctx.fillRect(player.x + player.width/2 - 10, player.y - 8, 20, 8);
+
+      // items
+      for(const it of items){
+        if(it.type === 'star') drawStar(it.x + it.size/2, it.y + it.size/2, it.size/2);
+        else drawBomb(it.x + it.size/2, it.y + it.size/2, it.size/2);
+      }
+
+      ctx.fillStyle = '#dbeafe';
+      ctx.font = '14px system-ui';
+      ctx.fillText('Nivel: ' + level, 10, 20);
+    }
+
+    function drawStar(cx, cy, r){
+      ctx.save();
+      ctx.beginPath();
+      for(let i=0;i<5;i++){
+        ctx.lineTo(cx + r * Math.cos((18 + i*72)*Math.PI/180), cy - r * Math.sin((18 + i*72)*Math.PI/180));
+        ctx.lineTo(cx + r/2 * Math.cos((54 + i*72)*Math.PI/180), cy - r/2 * Math.sin((54 + i*72)*Math.PI/180));
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#facc15';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBomb(cx, cy, r){
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI*2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + r*0.7, cy - r*0.6);
+      ctx.lineTo(cx + r*1.3, cy - r*1.3);
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    let lastTime = 0;
+    function loop(timestamp){
+      if(!running) return;
+      if(!lastTime) lastTime = timestamp;
+      const dt = timestamp - lastTime;
+      lastTime = timestamp;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    startBtn.addEventListener('click', ()=>{ startGame(); });
+    restartBtn.addEventListener('click', ()=>{ reset(); startGame(); });
+    window.addEventListener('keydown', e=>{ if(e.key === ' ' && !running) startGame(); });
+
+    // ajustar tamaño de dibujo al cambiar escala visual (opcional para pantallas pequeñas)
+    window.addEventListener('resize', ()=>{ /* mantengo canvas interno fijo */ });
+
+    // iniciar valores por defecto
+    reset();
+  </script>
+</body>
+</html>
